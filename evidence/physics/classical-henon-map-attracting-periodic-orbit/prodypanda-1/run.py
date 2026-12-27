@@ -430,7 +430,25 @@ def past(X, m, gl):
     p0, p1 = parts(C[0]), parts(C[1])
     for i in range(1, m):
         Ri, Vi, Ui, S1 = R[i], V[i], U[i], S[i + 1]
-        f, p2 = residual(C[i - 1], C[i], C[i + 1], p0, p1)
+        _C0, _C1, _C2 = C[i - 1], C[i], C[i + 1]
+        p2 = ((_C2*2.0**52).astype(np.int64),)
+        f = 3*_C0
+        f += 10
+        f -= 10*_C2
+        _tmp = _C1*_C1
+        _tmp *= 14
+        f -= _tmp
+        f *= 2.0**40
+        _bits = p0[0]*(3<<52)
+        _bits -= p2[0]*(10<<52)
+        _q = p1[0]*p1[0]
+        _q *= 14
+        _bits -= _q
+        _low = _bits*2.0**(-64)
+        f -= _low
+        np.rint(f, out=f)
+        f += _low
+        f /= 10<<40
         p0, p1 = p1, p2
         b = B * q
         b -= A2 * Y[i]
@@ -689,7 +707,8 @@ def future(X, src, st, cols, t, out):
             bb = mx(bb,1e-300)
         else:
             np.divide(B, b, q2[:k])
-            w += np.multiply(ETA, u0, y)  # |rho| < ETA
+            np.multiply(ETA, u0, y)
+            w += y  # |rho| < ETA
         aq = ab(q2[:k], a2[:k])
         w /= bb
         np.multiply(aq, u0, y)
@@ -798,8 +817,7 @@ def future(X, src, st, cols, t, out):
             y = grid(v)
             np.subtract(v, y, out[1][j - 1, :n1])
             y = np.add(y, Cj, out[0][j - 1, :n1])
-            bad = ~use
-            w[bad] = Rj[bad]
+            np.copyto(w, Rj, where=~use)
         if y.max() > CM or y.min() < -CM:
             dd |= ab(y) > CM
         if n2 < n1:  # columns that end at this site
@@ -852,7 +870,27 @@ def future(X, src, st, cols, t, out):
             ph = p - Vj
             aph = ab(ph)
             sm = Rj + rad
-        f, c2 = residual(CF[j - 1, :n1], Cj, CF[j + 1, :n1], c0, c1)
+        _C0 = CF[j - 1, :n1]
+        _C2 = CF[j + 1, :n1]
+        _p2 = ((_C2*2.0**52).astype(np.int64),)
+        f = 3*_C0
+        f += 10
+        f -= 10*_C2
+        _tmp = Cj*Cj
+        _tmp *= 14
+        f -= _tmp
+        f *= 2.0**40
+        _bits = c0[0]*(3<<52)
+        _bits -= _p2[0]*(10<<52)
+        _q = c1[0]*c1[0]
+        _q *= 14
+        _bits -= _q
+        _low = _bits*2.0**(-64)
+        f -= _low
+        np.rint(f, out=f)
+        f += _low
+        f /= 10<<40
+        c2 = _p2
         w = Vj * Vj
         w *= A
         f += w
@@ -1703,15 +1741,18 @@ def scalar_test(c, r, F, S, K=K):
     # Approximate transpose solutions with terminal pairs (K,0) and (0,K).
     # The final inequality holds with any weights, even after rounding.
     sh = K.bit_length() - 1
-    a, b = [0]*(p+1), [0]*(p+1)
-    a[p], b[p-1] = K, K
+    a = [0]*(p+1)
+    b = [0]*(p+1)
+    a[p] = K
+    b[p-1] = K
     K3 = 3*K
     for i in range(p-1, 0, -1):
-        a[i-1] = (K3*a[i+1]-28*c[i]*a[i])//10 >> sh
-        b[i-1] = (K3*b[i+1]-28*c[i]*b[i])//10 >> sh
+        ci = 28*c[i]
+        a[i-1] = (K3*a[i+1] - ci*a[i])//10 >> sh
+        b[i-1] = (K3*b[i+1] - ci*b[i])//10 >> sh
     b0 = b[0]
     Ka = K - a[0]
-    w = [b0*a[i]+Ka*b[i] for i in range(p)]
+    w = [b0*a[i] + Ka*b[i] for i in range(p)]
     value = 0
     for i in range(p):
         value += w[i]*F[i]
@@ -1719,19 +1760,18 @@ def scalar_test(c, r, F, S, K=K):
     error = 0
     K10 = 10*K
     wm = w[-1]
-    w0 = w[0]
     for i in range(p):
         wi = w[i]
-        wn = w[i+1] if i+1 < p else w0
-        linear = K3*wn-28*c[i]*wi-K10*wm
+        wn = w[i+1] if i+1 < p else w[0]
+        linear = K3*wn - 28*c[i]*wi - K10*wm
         wm = wi
         sw = sign*wi
         if sw > 0:
-            error += abs(linear)*r[i]+14*sw*r[i]*r[i]
+            error += abs(linear)*r[i] + 14*sw*r[i]*r[i]
         else:
             error += abs(linear)*r[i]
     # 10 K^2 s sum(w) appears once in the weighted sum.
-    return (abs(value)-error)*S.denominator > 10*K*K*abs(sum(w))*S.numerator
+    return (abs(value) - error)*S.denominator > 10*K*K*abs(sum(w))*S.numerator
 
 
 def refine_trace(lo, hi, c, r, F, S):
@@ -1835,14 +1875,19 @@ def recovered(comp,p,j,K):
 
 
 
-def cheap_test(comp,p,j,S):
-    # Low-cost scalar projection prior to 288-bit trace refinement.
-    K=1<<192
+def cheap_k(comp,p,j,S,K):
     lo,hi=recovered(comp,p,j,K)
     c=[(l+h)//2 for l,h in zip(lo,hi)]
     r=[h-l for l,h in zip(c,hi)]
     F=[10*K*K+3*K*c[i-1]-14*c[i]**2-10*K*c[(i+1)%p] for i in range(p)]
     return scalar_test(c,r,F,S,K)
+
+
+def cheap_test(comp,p,j,S):
+    # Low-cost scalar projections prior to 288-bit trace refinement.  A column
+    # is excluded only if the 192-bit test excludes it (the 96-bit test, which
+    # excludes almost all of them, is tried first).
+    return cheap_k(comp,p,j,S,1<<96) or cheap_k(comp,p,j,S,1<<192)
 
 
 def project():
