@@ -58,7 +58,7 @@ lemma W_Δ_no_pow12 (p : ℕ) (hp : p.Prime) : ¬ (p : ℤ) ^ 12 ∣ W.Δ := by
 lemma WQ_eq_iff (x y : ℚ) :
     WQ.toAffine.Equation x y ↔ y ^ 2 + x * y = x ^ 3 + 52 * x ^ 2 + 29 * x + 4 := by
   simp only [WeierstrassCurve.Affine.equation_iff, WeierstrassCurve.toAffine, WQ, W,
-    WeierstrassCurve.map]
+    WeierstrassCurve.map, Int.coe_castRingHom]
   norm_num
   constructor <;> intro h <;> linarith
 
@@ -68,32 +68,45 @@ lemma E_eq_iff (X Y : ℚ) :
   norm_num
   constructor <;> intro h <;> linarith
 
+lemma rat_sq_ne_nat {q : ℚ} {n k : ℕ} (hlo : k ^ 2 < n) (hhi : n < (k + 1) ^ 2) :
+    q ^ 2 ≠ (n : ℚ) := by
+  intro hsq
+  have hd : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
+  have hZ : (q.num : ℤ) ^ 2 = (n : ℤ) * (q.den : ℤ) ^ 2 := by
+    rw [← Rat.num_div_den q] at hsq
+    have : (q.num : ℚ) ^ 2 = (n : ℚ) * (q.den : ℚ) ^ 2 := by
+      field_simp [hd] at hsq; linarith
+    exact_mod_cast this
+  have hnat : q.num.natAbs ^ 2 = n * q.den ^ 2 := by
+    have : ((q.num.natAbs ^ 2 : ℕ) : ℤ) = ((n * q.den ^ 2 : ℕ) : ℤ) := by
+      rw [Nat.cast_pow, Int.natAbs_sq, Nat.cast_mul, Nat.cast_pow]
+      exact hZ
+    exact Int.ofNat.inj this
+  have hcop2 : Nat.Coprime q.den (q.num.natAbs ^ 2) := q.reduced.symm.pow_right 2
+  have hdvd : q.den ∣ q.num.natAbs ^ 2 := ⟨n * q.den, by rw [hnat]; ring⟩
+  have hd1 : q.den = 1 :=
+    Nat.eq_one_of_dvd_one (hcop2.gcd_eq_one ▸ Nat.dvd_gcd dvd_rfl hdvd)
+  rw [hd1] at hnat
+  simp only [one_pow, mul_one] at hnat
+  have h1 : k < q.num.natAbs := by
+    by_contra h
+    have hle : q.num.natAbs ≤ k := by omega
+    have hle2 := Nat.mul_le_mul hle hle
+    rw [← sq, ← sq, hnat] at hle2
+    omega
+  have h2 : q.num.natAbs < k + 1 := by
+    by_contra h
+    have hle : k + 1 ≤ q.num.natAbs := by omega
+    have hle2 := Nat.mul_le_mul hle hle
+    rw [← sq, ← sq, hnat] at hle2
+    omega
+  omega
+
 lemma E_quad_ne_zero (X : ℚ) : X ^ 2 + 206 * X + 49 ≠ 0 := by
   intro h
-  have hsq : (X + 103) ^ 2 = 10560 := by linear_combination h
-  set q : ℚ := X + 103
-  have hq : (q.num : ℤ) ^ 2 = 10560 * (q.den : ℤ) ^ 2 := by
-    have h1 : ((q.num : ℚ) / (q.den : ℚ)) ^ 2 = 10560 := by
-      simpa [Rat.num_div_den] using hsq
-    have hd : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
-    field_simp [hd] at h1
-    exact_mod_cast h1
-  have hnat : q.num.natAbs ^ 2 = 10560 * q.den ^ 2 := by
-    have : ((q.num.natAbs ^ 2 : ℕ) : ℤ) = ((10560 * q.den ^ 2 : ℕ) : ℤ) := by
-      push_cast
-      rw [Int.natAbs_sq]
-      exact hq
-    exact Int.ofNat.inj this
-  have hlo : 102 ^ 2 * q.den ^ 2 < 10560 * q.den ^ 2 := by
-    have hd : 0 < q.den ^ 2 := pow_pos q.den_pos 2
-    nlinarith
-  have hhi : 10560 * q.den ^ 2 < 103 ^ 2 * q.den ^ 2 := by
-    have hd : 0 < q.den ^ 2 := pow_pos q.den_pos 2
-    nlinarith
-  rw [← hnat] at hlo hhi
-  have h1 : 102 * q.den < q.num.natAbs := by nlinarith
-  have h2 : q.num.natAbs < 103 * q.den := by nlinarith
-  omega
+  have hsq : (X + 103) ^ 2 = ((10560 : ℕ) : ℚ) := by
+    push_cast; linear_combination h
+  exact rat_sq_ne_nat (k := 102) (by decide) (by decide) hsq
 
 lemma E_nonsingular_of_eq {X Y : ℚ} (heq : E.toAffine.Equation X Y) :
     E.toAffine.Nonsingular X Y := by
@@ -120,7 +133,7 @@ lemma WQ_nonsingular_of_eq {x y : ℚ} (heq : WQ.toAffine.Equation x y) :
     WQ.toAffine.Nonsingular x y := by
   rw [WeierstrassCurve.Affine.nonsingular_iff]
   refine ⟨heq, ?_⟩
-  simp only [WeierstrassCurve.toAffine, WQ, W, WeierstrassCurve.map]
+  simp only [WeierstrassCurve.toAffine, WQ, W, WeierstrassCurve.map, Int.coe_castRingHom]
   norm_num
   by_cases hy : 2 * y + x = 0
   · left
@@ -143,7 +156,7 @@ lemma WQ_nonsingular_of_eq {x y : ℚ} (heq : WQ.toAffine.Equation x y) :
 lemma toE_negY (x y : ℚ) :
     8 * (WQ.toAffine.negY x y) + 4 * x = E.toAffine.negY (4 * x + 1) (8 * y + 4 * x) := by
   simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, WQ, W, E,
-    WeierstrassCurve.map]
+    WeierstrassCurve.map, Int.coe_castRingHom]
   norm_num
   ring
 
@@ -162,22 +175,26 @@ lemma toE_slope {x₁ x₂ y₁ y₂ : ℚ}
       apply hy
       rw [← hx]
       linarith
-    rw [WeierstrassCurve.Affine.slope_of_Y_ne hX hY, WeierstrassCurve.Affine.slope_of_Y_ne hx hy]
     have hden : 2 * y₁ + x₁ ≠ 0 := by
       intro h0
       apply hy
       rw [← hx, hy12]
       simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, WQ, W,
-        WeierstrassCurve.map]
+        WeierstrassCurve.map, Int.coe_castRingHom]
       norm_num
       linarith
-    simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, WQ, W, E,
-      WeierstrassCurve.map]
-    norm_num
-    have h1 : 8 * y₁ + 4 * x₁ - (-(8 * y₁ + 4 * x₁) - 0 * (4 * x₁ + 1) - 0) =
-        8 * (2 * y₁ + x₁) := by ring
-    have h2 : y₁ - (-y₁ - 1 * x₁ - 0) = 2 * y₁ + x₁ := by ring
-    rw [h1, h2]
+    rw [show E.toAffine.slope (4 * x₁ + 1) (4 * x₂ + 1) (8 * y₁ + 4 * x₁) (8 * y₂ + 4 * x₂) =
+        (3 * (4 * x₁ + 1) ^ 2 + 412 * (4 * x₁ + 1) + 49) / (8 * (2 * y₁ + x₁)) by
+      rw [WeierstrassCurve.Affine.slope_of_Y_ne hX hY]
+      simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E]
+      congr 1 <;> ring]
+    rw [show WQ.toAffine.slope x₁ x₂ y₁ y₂ =
+        (3 * x₁ ^ 2 + 104 * x₁ + 29 - y₁) / (2 * y₁ + x₁) by
+      rw [WeierstrassCurve.Affine.slope_of_Y_ne hx hy]
+      simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, WQ, W,
+        WeierstrassCurve.map, Int.coe_castRingHom]
+      norm_num
+      congr 1 <;> ring]
     field_simp [hden]
     ring
   · have hX : (4 * x₁ + 1 : ℚ) ≠ 4 * x₂ + 1 := by intro h; apply hx; linarith
@@ -191,7 +208,7 @@ lemma toE_addX (x₁ x₂ ℓ : ℚ) :
     E.toAffine.addX (4 * x₁ + 1) (4 * x₂ + 1) (2 * ℓ + 1) =
       4 * WQ.toAffine.addX x₁ x₂ ℓ + 1 := by
   simp only [WeierstrassCurve.Affine.addX, WeierstrassCurve.toAffine, WQ, W, E,
-    WeierstrassCurve.map]
+    WeierstrassCurve.map, Int.coe_castRingHom]
   norm_num
   ring
 
@@ -200,16 +217,19 @@ lemma toE_addY (x₁ x₂ y₁ ℓ : ℚ) :
       8 * WQ.toAffine.addY x₁ x₂ y₁ ℓ + 4 * WQ.toAffine.addX x₁ x₂ ℓ := by
   simp only [WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.negAddY,
     WeierstrassCurve.Affine.negY, WeierstrassCurve.Affine.addX, WeierstrassCurve.toAffine,
-    WQ, W, E, WeierstrassCurve.map]
+    WQ, W, E, WeierstrassCurve.map, Int.coe_castRingHom]
   norm_num
   ring
 
+noncomputable def toEFun (P : WQ.toAffine.Point) : E.toAffine.Point :=
+  match P with
+  | .zero => .zero
+  | .some x y h =>
+    .some (4 * x + 1) (8 * y + 4 * x) (E_nonsingular_of_eq <| by
+      rw [E_eq_iff]; have := (WQ_eq_iff x y).mp h.1; linear_combination 64 * this)
+
 noncomputable def toE : WQ.toAffine.Point ≃+ E.toAffine.Point where
-  toFun P := match P with
-    | .zero => .zero
-    | .some x y h =>
-      .some (4 * x + 1) (8 * y + 4 * x) (E_nonsingular_of_eq <| by
-        rw [E_eq_iff]; have := (WQ_eq_iff x y).mp h.1; linear_combination 64 * this)
+  toFun := toEFun
   invFun Q := match Q with
     | .zero => .zero
     | .some X Y h =>
@@ -219,25 +239,30 @@ noncomputable def toE : WQ.toAffine.Point ≃+ E.toAffine.Point where
     cases P with
     | zero => rfl
     | some x y h =>
-      simp only [WeierstrassCurve.Affine.Point.some.injEq]
+      simp only [toEFun, WeierstrassCurve.Affine.Point.some.injEq]
       constructor <;> ring
   right_inv Q := by
     cases Q with
     | zero => rfl
     | some X Y h =>
-      simp only [WeierstrassCurve.Affine.Point.some.injEq]
+      simp only [toEFun, WeierstrassCurve.Affine.Point.some.injEq]
       constructor <;> ring
   map_add' P₁ P₂ := by
     cases P₁ with
-    | zero => simp
+    | zero =>
+      change toEFun (0 + P₂) = 0 + toEFun P₂
+      rw [zero_add, zero_add]
     | some x₁ y₁ h₁ =>
       cases P₂ with
-      | zero => simp
+      | zero =>
+        change toEFun (.some x₁ y₁ h₁ + 0) = toEFun (.some x₁ y₁ h₁) + 0
+        rw [add_zero, add_zero]
       | some x₂ y₂ h₂ =>
         by_cases hxy : x₁ = x₂ ∧ y₁ = WQ.toAffine.negY x₂ y₂
         · have hX : (4 * x₁ + 1 : ℚ) = 4 * x₂ + 1 := by rw [hxy.1]
           have hY : (8 * y₁ + 4 * x₁ : ℚ) = E.toAffine.negY (4 * x₂ + 1) (8 * y₂ + 4 * x₂) := by
             rw [← toE_negY, hxy.1, hxy.2]
+          dsimp only [toEFun]
           rw [WeierstrassCurve.Affine.Point.add_of_Y_eq hxy.1 hxy.2,
             WeierstrassCurve.Affine.Point.add_of_Y_eq hX hY]
           rfl
@@ -248,9 +273,10 @@ noncomputable def toE : WQ.toAffine.Point ≃+ E.toAffine.Point where
             have hx : x₁ = x₂ := by linarith
             rw [← toE_negY, hx] at hY
             exact ⟨hx, by linarith⟩
+          dsimp only [toEFun]
           rw [WeierstrassCurve.Affine.Point.add_some hxy,
             WeierstrassCurve.Affine.Point.add_some hXY]
-          simp only [WeierstrassCurve.Affine.Point.some.injEq]
+          simp only [toEFun, WeierstrassCurve.Affine.Point.some.injEq]
           rw [toE_slope h₁.1 h₂.1 hxy]
           exact ⟨(toE_addX x₁ x₂ _).symm, (toE_addY x₁ x₂ y₁ _).symm⟩
 
@@ -263,7 +289,7 @@ noncomputable def P₀ : E.toAffine.Point :=
   .some 0 0 (E_nonsingular_of_eq <| by rw [E_eq_iff]; norm_num)
 
 lemma toE_tPt : toE tPt = P₀ := by
-  simp only [toE, tPt, P₀, AddEquiv.coe_mk, Equiv.coe_fn_mk,
+  simp only [toE, toEFun, tPt, P₀, AddEquiv.coe_mk, Equiv.coe_fn_mk,
     WeierstrassCurve.Affine.Point.some.injEq]
   norm_num
 
@@ -370,7 +396,12 @@ lemma coprime_mul_eq_sq {a b c : ℕ} (hc : Nat.Coprime a b) (h : a * b = c ^ 2)
 lemma u_from_diff_sq {u w : ℕ} (hu : 0 < u) (hmod : u % 4 = 1)
     (hsq_u : ∃ r, u = r ^ 2) (hdiff : (u + 103) ^ 2 = w ^ 2 + 10560) :
     u = 1 ∨ u = 49 := by
-  have hwlt : w < u + 103 := by nlinarith
+  have hwlt : w < u + 103 := by
+    by_contra h
+    have hle : u + 103 ≤ w := by omega
+    have hsq := Nat.mul_le_mul hle hle
+    rw [← sq, ← sq, hdiff] at hsq
+    omega
   set d := u + 103 - w
   have hd_pos : 1 ≤ d := by omega
   have hprod : d * (u + 103 + w) = 10560 := by
@@ -378,14 +409,20 @@ lemma u_from_diff_sq {u w : ℕ} (hu : 0 < u) (hmod : u % 4 = 1)
       have h1 : ((u + 103 : ℕ) : ℤ) ^ 2 = ((w : ℕ) : ℤ) ^ 2 + 10560 := by exact_mod_cast hdiff
       linarith
     have h2 : ((d * (u + 103 + w) : ℕ) : ℤ) = 10560 := by
-      push_cast [d, Nat.cast_sub hwlt.le]
+      dsimp only [d]
+      rw [Nat.cast_mul, Nat.cast_sub hwlt.le]
+      push_cast
       exact this
     exact Int.ofNat.inj h2
   have hd_lt : d < 103 := by
     have hlt2 : d * d < 10560 := by
-      have : d < u + 103 + w := by omega
-      nlinarith
-    nlinarith
+      have h1 : d < u + 103 + w := by omega
+      have h2 : d * d < d * (u + 103 + w) := Nat.mul_lt_mul_of_pos_left h1 (by omega)
+      omega
+    by_contra h
+    have hle : 103 ≤ d := by omega
+    have hsq := Nat.mul_le_mul hle hle
+    omega
   have hdvd : 10560 % d = 0 := by
     rw [← hprod, Nat.mul_mod_right]
   have hq : 10560 / d = u + 103 + w := by
@@ -415,8 +452,13 @@ lemma integral_x_cases {x y : ℤ}
         have : (2 * y + x) ^ 2 = (4 * x + 1) * (x ^ 2 + 52 * x + 16) := by
           linear_combination 4 * heq
         nlinarith
-      have hq_le : x ^ 2 + 52 * x + 16 ≤ 0 := by nlinarith
-      have hx_lo : -51 ≤ x := by nlinarith
+      have hq_le : x ^ 2 + 52 * x + 16 ≤ 0 := by
+        by_contra h; push_neg at h; nlinarith
+      have hx_lo : -51 ≤ x := by
+        by_contra h
+        have hx52 : x ≤ -52 := by omega
+        have hpos : 0 ≤ (-x) * (-(x + 52)) := mul_nonneg (by omega) (by omega)
+        linarith
       have hx_hi : x ≤ -1 := by omega
       set k : ℕ := (-x - 1).toNat
       have hk : k < 51 := by omega
@@ -424,8 +466,8 @@ lemma integral_x_cases {x y : ℤ}
       have hsq : (2 * y + x) ^ 2 = (4 * x + 1) * (x ^ 2 + 52 * x + 16) := by
         linear_combination 4 * heq
       have hv : ((4 * x + 1) * (x ^ 2 + 52 * x + 16)).toNat = (2 * y + x).natAbs ^ 2 := by
-        have h1 : ((4 * x + 1) * (x ^ 2 + 52 * x + 16)) = ((2 * y + x).natAbs ^ 2 : ℕ) := by
-          push_cast; rw [Int.natAbs_sq, ← hsq]
+        have h1 : (4 * x + 1) * (x ^ 2 + 52 * x + 16) = (((2 * y + x).natAbs ^ 2 : ℕ) : ℤ) := by
+          rw [Nat.cast_pow, Int.natAbs_sq, ← hsq]
         rw [h1, Int.toNat_natCast]
       have hchk := neg_range_check ⟨k, hk⟩
       dsimp only at hchk
@@ -439,8 +481,11 @@ lemma integral_x_cases {x y : ℤ}
       have hu_mod : u % 4 = 1 := by omega
       have huv : u * (u ^ 2 + 206 * u + 49) = v ^ 2 := by
         have h1 : ((u * (u ^ 2 + 206 * u + 49) : ℕ) : ℤ) = ((v ^ 2 : ℕ) : ℤ) := by
+          have hv : ((v ^ 2 : ℕ) : ℤ) = (4 * (2 * y + x)) ^ 2 := by
+            dsimp only [v]; rw [Nat.cast_pow, Int.natAbs_sq]
+          rw [hv]
           push_cast
-          rw [hu_eq, Int.natAbs_sq]
+          rw [hu_eq]
           exact hUV.symm
         exact Int.ofNat.inj h1
       have hgcd_eq : Nat.gcd u (u ^ 2 + 206 * u + 49) = Nat.gcd u 49 := by
@@ -456,7 +501,7 @@ lemma integral_x_cases {x y : ℤ}
         · have hcop : Nat.Coprime u (u ^ 2 + 206 * u + 49) := by
             rw [Nat.Coprime, hgcd_eq, hg1]
           obtain ⟨hsq_u, ⟨w, hw⟩⟩ := coprime_mul_eq_sq hcop huv
-          exact u_from_diff_sq hu_pos hu_mod hsq_u (by nlinarith)
+          exact u_from_diff_sq hu_pos hu_mod hsq_u (by rw [← hw]; ring)
         · exfalso
           have h7u : 7 ∣ u := hg7 ▸ Nat.gcd_dvd_left u 49
           obtain ⟨k, rfl⟩ := h7u
@@ -524,7 +569,11 @@ lemma integral_x_cases {x y : ℤ}
               gcd_add_mul_self, Nat.gcd_one_right]
           obtain ⟨⟨r, hr⟩, ⟨s, hs⟩⟩ := coprime_mul_eq_sq hcop hkv
           have hsq_u : ∃ t, 49 * k = t ^ 2 := ⟨7 * r, by rw [hr]; ring⟩
-          exact u_from_diff_sq hu_pos hu_mod hsq_u (w := 7 * s) (by nlinarith)
+          refine u_from_diff_sq hu_pos hu_mod hsq_u (w := 7 * s) ?_
+          calc
+            (49 * k + 103) ^ 2 = 49 * (49 * k ^ 2 + 206 * k + 1) + 10560 := by ring
+            _ = 49 * s ^ 2 + 10560 := by rw [hs]
+            _ = (7 * s) ^ 2 + 10560 := by ring
       omega
   rcases hx0_or_12 with rfl | rfl
   · left
@@ -621,6 +670,15 @@ lemma DivBy.zero (p r : ℕ) (hp : p.Prime) : DivBy p r 0 :=
 
 lemma DivBy.intCast (p : ℕ) (hp : p.Prime) (z : ℤ) : DivBy p 0 (z : ℚ) :=
   ⟨z, 1, fun h => hp.not_dvd_one h, by simp⟩
+
+lemma DivBy.of206 (p : ℕ) (hp : p.Prime) : DivBy p 0 (206 : ℚ) :=
+  ⟨206, 1, fun h => hp.not_dvd_one h, by simp⟩
+
+lemma DivBy.of49 (p : ℕ) (hp : p.Prime) : DivBy p 0 (49 : ℚ) :=
+  ⟨49, 1, fun h => hp.not_dvd_one h, by simp⟩
+
+lemma DivBy.of98 (p : ℕ) (hp : p.Prime) : DivBy p 0 (98 : ℚ) :=
+  ⟨98, 1, fun h => hp.not_dvd_one h, by simp⟩
 
 lemma DivBy.mono {p r₁ r₂ : ℕ} {q : ℚ} (hle : r₁ ≤ r₂) (h : DivBy p r₂ q) : DivBy p r₁ q := by
   rcases h with ⟨a, b, hb, rfl⟩
@@ -778,6 +836,12 @@ lemma redQ_intCast (p : ℕ) [Fact p.Prime] (z : ℤ) : redQ p (z : ℚ) = (z : 
 lemma redQ_natCast (p : ℕ) [Fact p.Prime] (n : ℕ) : redQ p (n : ℚ) = (n : ZMod p) := by
   simpa using redQ_intCast p (n : ℤ)
 
+lemma redQ_of206 (p : ℕ) [Fact p.Prime] : redQ p (206 : ℚ) = (206 : ZMod p) := by
+  simpa using redQ_intCast p 206
+
+lemma redQ_of49 (p : ℕ) [Fact p.Prime] : redQ p (49 : ℚ) = (49 : ZMod p) := by
+  simpa using redQ_intCast p 49
+
 lemma redQ_zero (p : ℕ) [Fact p.Prime] : redQ p 0 = 0 := by
   simpa using redQ_intCast p 0
 
@@ -885,6 +949,8 @@ def InKern (p r : ℕ) (P : E.toAffine.Point) : Prop :=
 def tCoord : E.toAffine.Point → ℚ
   | .zero => 0
   | .some X Y _ => -X / Y
+
+lemma tCoord_zero : tCoord 0 = 0 := rfl
 
 lemma kern_from_dvd_den {p : ℕ} (hp : p.Prime) {X Y : ℚ}
     (heq : E.toAffine.Equation X Y) (hden : p ∣ X.den) :
@@ -1034,10 +1100,10 @@ lemma kern_add {p r : ℕ} (hp : p.Prime) (hr : 1 ≤ r) {P₁ P₂ : E.toAffine
     (h₁ : InKern p r P₁) (h₂ : InKern p r P₂) :
     InKern p r (P₁ + P₂) ∧ DivBy p (3 * r) (tCoord (P₁ + P₂) - (tCoord P₁ + tCoord P₂)) := by
   rcases h₁ with rfl | ⟨X₁, Y₁, hns₁, rfl, hY₁, ht₁, hw₁⟩
-  · simp only [zero_add, tCoord, sub_self]
+  · rw [zero_add, tCoord_zero, zero_add, sub_self]
     exact ⟨h₂, DivBy.zero p (3 * r) hp⟩
   rcases h₂ with rfl | ⟨X₂, Y₂, hns₂, rfl, hY₂, ht₂, hw₂⟩
-  · simp only [add_zero, tCoord, sub_self]
+  · rw [add_zero, tCoord_zero, add_zero, sub_self]
     exact ⟨Or.inr ⟨X₁, Y₁, hns₁, rfl, hY₁, ht₁, hw₁⟩, DivBy.zero p (3 * r) hp⟩
   by_cases hxy : X₁ = X₂ ∧ Y₁ = E.toAffine.negY X₂ Y₂
   · rw [WeierstrassCurve.Affine.Point.add_of_Y_eq hxy.1 hxy.2]
@@ -1047,63 +1113,63 @@ lemma kern_add {p r : ℕ} (hp : p.Prime) (hr : 1 ≤ r) {P₁ P₂ : E.toAffine
       simp only [tCoord, hxy.1, hYeq]
       field_simp [hY₂]
       ring
-    simp only [tCoord, hsum, sub_zero]
+    rw [tCoord_zero, hsum, sub_zero]
     exact ⟨Or.inl rfl, DivBy.zero p (3 * r) hp⟩
   · rw [WeierstrassCurve.Affine.Point.add_some hxy]
-    set ℓ : ℚ := E.toAffine.slope X₁ X₂ Y₁ Y₂
-    set X₃ : ℚ := E.toAffine.addX X₁ X₂ ℓ
-    set Y₃ : ℚ := E.toAffine.addY X₁ X₂ Y₁ ℓ
-    set t₁ : ℚ := -X₁ / Y₁
-    set w₁ : ℚ := -1 / Y₁
-    set t₂ : ℚ := -X₂ / Y₂
-    set w₂ : ℚ := -1 / Y₂
+    let ℓ : ℚ := E.toAffine.slope X₁ X₂ Y₁ Y₂
+    let X₃ : ℚ := E.toAffine.addX X₁ X₂ ℓ
+    let Y₃ : ℚ := E.toAffine.addY X₁ X₂ Y₁ ℓ
+    let t₁ : ℚ := -X₁ / Y₁
+    let w₁ : ℚ := -1 / Y₁
+    let t₂ : ℚ := -X₂ / Y₂
+    let w₂ : ℚ := -1 / Y₂
     have heq₁ : Y₁ ^ 2 = X₁ ^ 3 + 206 * X₁ ^ 2 + 49 * X₁ := (E_eq_iff X₁ Y₁).mp hns₁.1
     have heq₂ : Y₂ ^ 2 = X₂ ^ 3 + 206 * X₂ ^ 2 + 49 * X₂ := (E_eq_iff X₂ Y₂).mp hns₂.1
     have htw₁ : w₁ = t₁ ^ 3 + 206 * t₁ ^ 2 * w₁ + 49 * t₁ * w₁ ^ 2 := by
       simp only [t₁, w₁]; field_simp [hY₁]; linear_combination -heq₁
     have htw₂ : w₂ = t₂ ^ 3 + 206 * t₂ ^ 2 * w₂ + 49 * t₂ * w₂ ^ 2 := by
       simp only [t₂, w₂]; field_simp [hY₂]; linear_combination -heq₂
-    set d₁ : ℚ := 1 - 206 * t₂ ^ 2 - 49 * t₂ * (w₁ + w₂)
+    let d₁ : ℚ := 1 - 206 * t₂ ^ 2 - 49 * t₂ * (w₁ + w₂)
     have hd₁_pert : DivBy p 1 (-(206 * t₂ ^ 2 + 49 * t₂ * (w₁ + w₂))) := by
       have ht2sq : DivBy p (r + r) (t₂ * t₂) := ht₂.mul hp ht₂
       have h1 : DivBy p (2 * r) (206 * t₂ ^ 2) := by
-        simpa [sq, two_mul] using (DivBy.intCast p hp 206).mul hp ht2sq
+        simpa [sq, two_mul] using (DivBy.of206 p hp).mul hp ht2sq
       have h2 : DivBy p (4 * r) (49 * t₂ * (w₁ + w₂)) := by
         have hw12 : DivBy p (3 * r) (w₁ + w₂) := hw₁.add hp hw₂
-        have hmul := ((DivBy.intCast p hp 49).mul hp ht₂).mul hp hw12
+        have hmul := ((DivBy.of49 p hp).mul hp ht₂).mul hp hw12
         simpa [show 0 + r + 3 * r = 4 * r by omega] using hmul
       exact ((h1.mono (by omega)).add hp (h2.mono (by omega))).neg
     have ⟨hd₁_ne, hd₁_inv⟩ := hd₁_pert.one_add_inv hp
     have hd₁_eq : d₁ = 1 + -(206 * t₂ ^ 2 + 49 * t₂ * (w₁ + w₂)) := by dsimp [d₁]; ring
     rw [← hd₁_eq] at hd₁_ne hd₁_inv
-    set num₁ : ℚ := t₂ ^ 2 + t₂ * t₁ + t₁ ^ 2 + 206 * (t₂ + t₁) * w₁ + 49 * w₁ ^ 2
+    let num₁ : ℚ := t₂ ^ 2 + t₂ * t₁ + t₁ ^ 2 + 206 * (t₂ + t₁) * w₁ + 49 * w₁ ^ 2
     have hnum₁_div : DivBy p (2 * r) num₁ := by
       have h_t22 : DivBy p (2 * r) (t₂ ^ 2) := by simpa [sq, two_mul] using ht₂.mul hp ht₂
       have h_t21 : DivBy p (2 * r) (t₂ * t₁) := by simpa [two_mul] using ht₂.mul hp ht₁
       have h_t11 : DivBy p (2 * r) (t₁ ^ 2) := by simpa [sq, two_mul] using ht₁.mul hp ht₁
       have h_mid : DivBy p (4 * r) (206 * (t₂ + t₁) * w₁) := by
-        have := ((DivBy.intCast p hp 206).mul hp (ht₂.add hp ht₁)).mul hp hw₁
+        have := ((DivBy.of206 p hp).mul hp (ht₂.add hp ht₁)).mul hp hw₁
         simpa [show 0 + r + 3 * r = 4 * r by omega] using this
       have h_last : DivBy p (6 * r) (49 * w₁ ^ 2) := by
-        have := (DivBy.intCast p hp 49).mul hp (hw₁.mul hp hw₁)
+        have := (DivBy.of49 p hp).mul hp (hw₁.mul hp hw₁)
         simpa [sq, show 0 + (3 * r + 3 * r) = 6 * r by omega] using this
       exact (((h_t22.add hp h_t21).add hp h_t11).add hp (h_mid.mono (by omega))).add hp
         (h_last.mono (by omega))
-    set lam : ℚ := num₁ / d₁
+    let lam : ℚ := num₁ / d₁
     have hlam_div : DivBy p (2 * r) lam := by
       simpa [lam, div_eq_mul_inv, add_zero] using hnum₁_div.mul hp hd₁_inv
-    set nu : ℚ := w₁ - lam * t₁
+    let nu : ℚ := w₁ - lam * t₁
     have hnu_div : DivBy p (3 * r) nu := by
       have hlt : DivBy p (3 * r) (lam * t₁) := by
         simpa [show 2 * r + r = 3 * r by omega] using hlam_div.mul hp ht₁
       exact hw₁.sub hp hlt
     have hw₂_lin : w₂ = lam * t₂ + nu := by
       have hdiff : (w₂ - w₁) * d₁ = (t₂ - t₁) * num₁ := by
-        dsimp [d₁, num₁]; linear_combination htw₂ - htw₁
+        dsimp only [d₁, num₁]; linear_combination htw₂ - htw₁
       have hsub : w₂ - w₁ = lam * (t₂ - t₁) := by
-        dsimp [lam]; field_simp [hd₁_ne]; linarith
-      dsimp [nu]; linarith
-    have hw₁_lin : w₁ = lam * t₁ + nu := by dsimp [nu]; ring
+        dsimp only [lam]; field_simp [hd₁_ne]; linarith
+      dsimp only [nu]; linarith
+    have hw₁_lin : w₁ = lam * t₁ + nu := by dsimp only [nu]; ring
     have h1lX₁ : 1 - lam * X₁ = -nu * Y₁ := by
       have := hw₁_lin; simp only [t₁, w₁] at this; field_simp [hY₁] at this; linarith
     have h1lX₂ : 1 - lam * X₂ = -nu * Y₂ := by
@@ -1120,11 +1186,11 @@ lemma kern_add {p r : ℕ} (hp : p.Prime) (hr : 1 ≤ r) {P₁ P₂ : E.toAffine
       have hw_eq : w₁ = w₂ := by simp [w₁, w₂, hYeq]
       have hnud : nu * d₁ = -2 * w₁ := by
         have h1' : nu * d₁ = w₁ * d₁ - num₁ * t₁ := by
-          dsimp [nu, lam]; field_simp [hd₁_ne]
+          dsimp only [nu, lam]; field_simp [hd₁_ne]
         rw [h1']
-        dsimp [d₁, num₁]
+        dsimp only [d₁, num₁]
         rw [← ht_eq, ← hw_eq]
-        linear_combination -3 * htw₁
+        linear_combination 3 * htw₁
       rw [h0, zero_mul] at hnud
       have hw10 : w₁ ≠ 0 := by simp [w₁, hY₁]
       apply hw10; linarith
@@ -1132,31 +1198,31 @@ lemma kern_add {p r : ℕ} (hp : p.Prime) (hr : 1 ≤ r) {P₁ P₂ : E.toAffine
       by_cases hx : X₁ = X₂
       · have hy : Y₁ ≠ E.toAffine.negY X₂ Y₂ := fun h => hxy ⟨hx, h⟩
         have hYeq : Y₁ = Y₂ := WeierstrassCurve.Affine.Y_eq_of_Y_ne hns₁.1 hns₂.1 hx hy
-        rw [show ℓ = E.toAffine.slope X₁ X₂ Y₁ Y₂ from rfl,
-          WeierstrassCurve.Affine.slope_of_Y_ne hx hy]
-        simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E]
-        norm_num
+        have hℓ_tan : ℓ = (3 * X₁ ^ 2 + 412 * X₁ + 49) / (2 * Y₁) := by
+          rw [show ℓ = E.toAffine.slope X₁ X₂ Y₁ Y₂ from rfl,
+            WeierstrassCurve.Affine.slope_of_Y_ne hx hy]
+          simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E]
+          congr 1 <;> ring
+        rw [hℓ_tan]
         have ht_eq : t₁ = t₂ := by simp [t₁, t₂, hx, hYeq]
         have hw_eq : w₁ = w₂ := by simp [w₁, w₂, hYeq]
         have hnud : nu * d₁ = -2 * w₁ := by
           have h1' : nu * d₁ = w₁ * d₁ - num₁ * t₁ := by
-            dsimp [nu, lam]; field_simp [hd₁_ne]
+            dsimp only [nu, lam]; field_simp [hd₁_ne]
           rw [h1']
-          dsimp [d₁, num₁]
+          dsimp only [d₁, num₁]
           rw [← ht_eq, ← hw_eq]
-          linear_combination -3 * htw₁
+          linear_combination 3 * htw₁
         have hnum_eq : num₁ = 3 * t₁ ^ 2 + 412 * t₁ * w₁ + 49 * w₁ ^ 2 := by
-          dsimp [num₁]; rw [← ht_eq]; ring
+          dsimp only [num₁]; rw [← ht_eq]; ring
         have hnumY : num₁ * Y₁ ^ 2 = 3 * X₁ ^ 2 + 412 * X₁ + 49 := by
           rw [hnum_eq]; simp only [t₁, w₁]; field_simp [hY₁]; ring
         have hnuY : (nu * d₁) * Y₁ ^ 2 = 2 * Y₁ := by
           rw [hnud]; simp only [w₁]; field_simp [hY₁]; ring
-        have hden2 : Y₁ - (-Y₁ - 0 * X₁ - 0) = 2 * Y₁ := by ring
-        rw [hden2]
         have h2Y : (2 * Y₁ : ℚ) ≠ 0 := by intro h0; apply hY₁; linarith
-        dsimp [lam]
+        dsimp only [lam]
         field_simp [h2Y, hnu_ne, hd₁_ne]
-        have hgoal : (3 * X₁ ^ 2 + 2 * 206 * X₁ + 49 - 0 * Y₁) * (nu * d₁) = num₁ * (2 * Y₁) := by
+        have hgoal : (3 * X₁ ^ 2 + 412 * X₁ + 49) * (nu * d₁) = num₁ * (2 * Y₁) := by
           apply mul_right_cancel₀ (pow_ne_zero 2 hY₁)
           linear_combination -(nu * d₁ * Y₁ ^ 2) * hnumY + (num₁ * Y₁ ^ 2) * hnuY
         linear_combination hgoal
@@ -1165,32 +1231,33 @@ lemma kern_add {p r : ℕ} (hp : p.Prime) (hr : 1 ≤ r) {P₁ P₂ : E.toAffine
         have hxsub : X₁ - X₂ ≠ 0 := sub_ne_zero.mpr hx
         field_simp [hxsub, hnu_ne]
         linear_combination h1lX₂ - h1lX₁
-    set c : ℚ := -1 / nu
+    let c : ℚ := -1 / nu
     have hc₁ : Y₁ = ℓ * X₁ + c := by
-      rw [hℓ_eq]; dsimp [c]; field_simp [hnu_ne]; linarith
+      rw [hℓ_eq]; dsimp only [c]; field_simp [hnu_ne]; linarith
     have hc₂ : Y₂ = ℓ * X₂ + c := by
-      rw [hℓ_eq]; dsimp [c]; field_simp [hnu_ne]; linarith
+      rw [hℓ_eq]; dsimp only [c]; field_simp [hnu_ne]; linarith
     have hX₃_def : X₃ = ℓ ^ 2 - 206 - X₁ - X₂ := by
       simp only [X₃, WeierstrassCurve.Affine.addX, WeierstrassCurve.toAffine, E]; ring
     have hY₃_def : Y₃ = -ℓ * (X₃ - X₁) - Y₁ := by
       simp only [Y₃, WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.negAddY,
         WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E]; ring
     have h1lX₃ : 1 - lam * X₃ = nu * Y₃ := by
-      rw [hY₃_def, hc₁, hℓ_eq]; dsimp [c]; field_simp [hnu_ne]; ring
+      rw [hY₃_def, hc₁, hℓ_eq]; dsimp only [c]; field_simp [hnu_ne]; ring
     -- Elementary symmetric identities for (X₁, X₂, X₃)
     have he₁ : X₁ + X₂ + X₃ = ℓ ^ 2 - 206 := by linarith [hX₃_def]
     have he₂ : X₁ * X₂ + X₂ * X₃ + X₃ * X₁ = 49 - 2 * ℓ * c := by
       by_cases hx : X₁ = X₂
       · have hslope_eq : ℓ * (2 * Y₁) = 3 * X₁ ^ 2 + 412 * X₁ + 49 := by
-          rw [show ℓ = E.toAffine.slope X₁ X₂ Y₁ Y₂ from rfl,
-            WeierstrassCurve.Affine.slope_of_Y_ne hx (fun h => hxy ⟨hx, h⟩)]
-          simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E]
-          have hden : Y₁ - (-Y₁ - 0 * X₁ - 0) = 2 * Y₁ := by ring
-          rw [hden]
+          have hℓ_tan : ℓ = (3 * X₁ ^ 2 + 412 * X₁ + 49) / (2 * Y₁) := by
+            rw [show ℓ = E.toAffine.slope X₁ X₂ Y₁ Y₂ from rfl,
+              WeierstrassCurve.Affine.slope_of_Y_ne hx (fun h => hxy ⟨hx, h⟩)]
+            simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E]
+            congr 1 <;> ring
+          rw [hℓ_tan]
           have h2Y : (2 * Y₁ : ℚ) ≠ 0 := by intro h0; apply hY₁; linarith
-          field_simp [h2Y]; ring
+          field_simp [h2Y]
         subst hx
-        linear_combination 2 * X₁ * hX₃_def - hslope_eq - 2 * ℓ * hc₁
+        linear_combination 2 * X₁ * hX₃_def + hslope_eq - 2 * ℓ * hc₁
       · have hdiff : (X₁ - X₂) * (X₁ ^ 2 + X₁ * X₂ + X₂ ^ 2 + 206 * (X₁ + X₂) + 49 -
             ℓ ^ 2 * (X₁ + X₂) - 2 * ℓ * c) = 0 := by
           have h1 : (ℓ * X₁ + c) ^ 2 = X₁ ^ 3 + 206 * X₁ ^ 2 + 49 * X₁ := by rw [← hc₁, heq₁]
@@ -1213,23 +1280,23 @@ lemma kern_add {p r : ℕ} (hp : p.Prime) (hr : 1 ≤ r) {P₁ P₂ : E.toAffine
         exact (mul_eq_zero.mp this).resolve_right (E_quad_ne_zero X₃)
       rw [hX30, h0] at h1lX₃
       norm_num at h1lX₃
-    set d₂ : ℚ := 1 + 206 * lam + 49 * lam ^ 2
+    let d₂ : ℚ := 1 + 206 * lam + 49 * lam ^ 2
     have hd₂_pert : DivBy p 1 (206 * lam + 49 * lam ^ 2) := by
       have h1 : DivBy p (2 * r) (206 * lam) := by
-        simpa using (DivBy.intCast p hp 206).mul hp hlam_div
+        simpa using (DivBy.of206 p hp).mul hp hlam_div
       have h2 : DivBy p (4 * r) (49 * lam ^ 2) := by
-        have := (DivBy.intCast p hp 49).mul hp (hlam_div.mul hp hlam_div)
+        have := (DivBy.of49 p hp).mul hp (hlam_div.mul hp hlam_div)
         simpa [sq, show 0 + (2 * r + 2 * r) = 4 * r by omega] using this
       exact (h1.mono (by omega)).add hp (h2.mono (by omega))
     have ⟨hd₂_ne, hd₂_inv⟩ := hd₂_pert.one_add_inv hp
-    have hd₂_eq : d₂ = 1 + (206 * lam + 49 * lam ^ 2) := by dsimp [d₂]; ring
+    have hd₂_eq : d₂ = 1 + (206 * lam + 49 * lam ^ 2) := by dsimp only [d₂]; ring
     rw [← hd₂_eq] at hd₂_ne hd₂_inv
     have hprod : (1 - lam * X₁) * (1 - lam * X₂) * (1 - lam * X₃) = d₂ := by
       have h1 : (1 - lam * X₁) * (1 - lam * X₂) * (1 - lam * X₃) =
           1 - lam * (X₁ + X₂ + X₃) + lam ^ 2 * (X₁ * X₂ + X₂ * X₃ + X₃ * X₁) -
             lam ^ 3 * (X₁ * X₂ * X₃) := by ring
       rw [h1, he₁, he₂, he₃, hℓ_eq]
-      dsimp [c, d₂]
+      dsimp only [c, d₂]
       field_simp [hnu_ne]
       ring
     have hlin : (1 - lam * X₁) * (1 - lam * X₂) * X₃ +
@@ -1241,26 +1308,29 @@ lemma kern_add {p r : ℕ} (hp : p.Prime) (hr : 1 ≤ r) {P₁ P₂ : E.toAffine
           (X₁ + X₂ + X₃) - 2 * lam * (X₁ * X₂ + X₂ * X₃ + X₃ * X₁) +
             3 * lam ^ 2 * (X₁ * X₂ * X₃) := by ring
       rw [h1, he₁, he₂, he₃, hℓ_eq]
-      dsimp [c]
+      dsimp only [c]
       field_simp [hnu_ne]
       ring
-    set t₃ : ℚ := -X₃ / Y₃
+    let t₃ : ℚ := -X₃ / Y₃
     have ht₃_diff : t₃ - (t₁ + t₂) = (206 * nu + 98 * lam * nu) / d₂ := by
       have hYprod : (nu * Y₁) * (nu * Y₂) * (nu * Y₃) = d₂ := by
         rw [← hprod, h1lX₁, h1lX₂, h1lX₃]; ring
       have hnum : (nu * Y₁) * (nu * Y₂) * X₃ - (nu * Y₂) * (nu * Y₃) * X₁ -
           (nu * Y₃) * (nu * Y₁) * X₂ = -(206 + 98 * lam) := by
         rw [← hlin, h1lX₁, h1lX₂, h1lX₃]; ring
-      dsimp [t₁, t₂, t₃]
-      field_simp [hY₁, hY₂, hY₃_ne, hd₂_ne]
-      rw [← hYprod]
-      linear_combination -(nu * Y₁ * Y₂ * Y₃) * hnum
+      have hmul : (t₃ - (t₁ + t₂)) * ((nu * Y₁) * (nu * Y₂) * (nu * Y₃)) =
+          206 * nu + 98 * lam * nu := by
+        dsimp only [t₁, t₂, t₃]
+        field_simp [hY₁, hY₂, hY₃_ne]
+        linear_combination -(nu * Y₁ * Y₂ * Y₃) * hnum
+      rw [hYprod] at hmul
+      exact eq_div_of_mul_eq hd₂_ne hmul
     have hdiff_div : DivBy p (3 * r) (t₃ - (t₁ + t₂)) := by
       rw [ht₃_diff, div_eq_mul_inv]
       have h1 : DivBy p (3 * r) (206 * nu) := by
-        simpa using (DivBy.intCast p hp 206).mul hp hnu_div
+        simpa using (DivBy.of206 p hp).mul hp hnu_div
       have h2 : DivBy p (5 * r) (98 * lam * nu) := by
-        have := ((DivBy.intCast p hp 98).mul hp hlam_div).mul hp hnu_div
+        have := ((DivBy.of98 p hp).mul hp hlam_div).mul hp hnu_div
         simpa [show 0 + 2 * r + 3 * r = 5 * r by omega] using this
       have htop : DivBy p (3 * r) (206 * nu + 98 * lam * nu) := h1.add hp (h2.mono (by omega))
       simpa using htop.mul hp hd₂_inv
@@ -1269,7 +1339,7 @@ lemma kern_add {p r : ℕ} (hp : p.Prime) (hr : 1 ≤ r) {P₁ P₂ : E.toAffine
       rw [this]
       exact (ht₁.add hp ht₂).add hp (hdiff_div.mono (by omega))
     have hw₃_eq : -1 / Y₃ = lam * t₃ - nu := by
-      dsimp [t₃]; field_simp [hY₃_ne]; linarith [h1lX₃]
+      dsimp only [t₃]; field_simp [hY₃_ne]; linarith [h1lX₃]
     have hw₃_div : DivBy p (3 * r) (-1 / Y₃) := by
       rw [hw₃_eq]
       have hlt : DivBy p (3 * r) (lam * t₃) := by
@@ -1282,7 +1352,7 @@ lemma kern_nsmul {p r : ℕ} (hp : p.Prime) (hr : 1 ≤ r) {P : E.toAffine.Point
     InKern p r (n • P) ∧ DivBy p (3 * r) (tCoord (n • P) - (n : ℚ) * tCoord P) := by
   induction n with
   | zero =>
-    simp only [zero_nsmul, tCoord, Nat.cast_zero, zero_mul, sub_zero]
+    simp only [zero_nsmul, tCoord_zero, Nat.cast_zero, zero_mul, sub_zero]
     exact ⟨Or.inl rfl, DivBy.zero p (3 * r) hp⟩
   | succ n ih =>
     rw [succ_nsmul]
@@ -1337,9 +1407,9 @@ lemma torsion_not_dvd_den {p : ℕ} (hp : p.Prime) {X Y : ℚ}
                 have h1 : DivBy p 0 (Xq ^ 3) := by
                   simpa [pow_succ, pow_zero] using (hX0.mul hp hX0).mul hp hX0
                 have h2 : DivBy p 0 (206 * Xq ^ 2) := by
-                  simpa [sq] using (DivBy.intCast p hp 206).mul hp (hX0.mul hp hX0)
+                  simpa [sq] using (DivBy.of206 p hp).mul hp (hX0.mul hp hX0)
                 have h3 : DivBy p 0 (49 * Xq) := by
-                  simpa using (DivBy.intCast p hp 49).mul hp hX0
+                  simpa using (DivBy.of49 p hp).mul hp hX0
                 exact (h1.add hp h2).add hp h3
               have hinv2 : DivBy p 1 (Yq ^ 2)⁻¹ := by
                 have hmul := hwq.mul hp hwq
@@ -1348,14 +1418,15 @@ lemma torsion_not_dvd_den {p : ℕ} (hp : p.Prime) {X Y : ℚ}
                 exact hmul.mono (by omega)
               exact hYsq0.not_dvd_den hp (hinv2.dvd_den_of_inv hp (pow_ne_zero 2 hYq))
             have hkz : k • Point.some Xq Yq hnsq = 0 := by
-              rw [← hqeq, ← mul_nsmul, Nat.mul_comm, hmz]
+              rw [← hqeq, ← mul_nsmul]
+              exact hmz
             exact ih k hkq hk_gt1 Xq Yq hnsq hXq_den hkz
     exact hmain n hn_gt1 X Y hns hden hn_zero
   intro q hq X' Y' hns' hden' hqz
   obtain ⟨r, hr, hY', ht', htnd', hw'⟩ := kern_from_dvd_den hp hns'.1 hden'
   have hdiff := (kern_nsmul hp hr (Or.inr ⟨X', Y', hns', rfl, hY', ht', hw'⟩) q).2
   rw [hqz] at hdiff
-  simp only [tCoord, zero_sub] at hdiff
+  simp only [tCoord_zero, zero_sub] at hdiff
   have hq_div : DivBy p (3 * r) ((q : ℚ) * (-X' / Y')) := by
     simpa using hdiff.neg
   by_cases hqp : q = p
@@ -1393,9 +1464,9 @@ lemma torsion_not_dvd_den_Y {p : ℕ} (hp : p.Prime) {X Y : ℚ}
     have h1 : DivBy p 0 (X ^ 3) := by
       simpa [pow_succ, pow_zero] using (hX0.mul hp hX0).mul hp hX0
     have h2 : DivBy p 0 (206 * X ^ 2) := by
-      simpa [sq] using (DivBy.intCast p hp 206).mul hp (hX0.mul hp hX0)
+      simpa [sq] using (DivBy.of206 p hp).mul hp (hX0.mul hp hX0)
     have h3 : DivBy p 0 (49 * X) := by
-      simpa using (DivBy.intCast p hp 49).mul hp hX0
+      simpa using (DivBy.of49 p hp).mul hp hX0
     exact (h1.add hp h2).add hp h3
   intro hYd
   have hnd : ¬ p ∣ (Y ^ 2).den := hYsq0.not_dvd_den hp
@@ -1481,6 +1552,51 @@ lemma Ep_card_nsmul_eq_zero (p card : ℕ) [Fact p.Prime]
   rw [← hc]
   exact card_nsmul_eq_zero Q
 
+lemma redQ_curve_eq {p : ℕ} [Fact p.Prime] {X Y : ℚ}
+    (hX : DivBy p 0 X) (hY : DivBy p 0 Y) (heq : E.toAffine.Equation X Y) :
+    (Ep p).toAffine.Equation (redQ p X) (redQ p Y) := by
+  have hp : p.Prime := Fact.out
+  rw [Ep_eq_iff]
+  have heq' := (E_eq_iff X Y).mp heq
+  have hcongr := congrArg (redQ p) heq'
+  have hX2 : DivBy p 0 (X ^ 2) := by simpa [sq] using hX.mul hp hX
+  have hX3 : DivBy p 0 (X ^ 3) := by
+    rw [show X ^ 3 = X ^ 2 * X by ring]; exact hX2.mul hp hX
+  have h206 : DivBy p 0 (206 * X ^ 2) := (DivBy.of206 p hp).mul hp hX2
+  have h49 : DivBy p 0 (49 * X) := (DivBy.of49 p hp).mul hp hX
+  have hrY2 : redQ p (Y ^ 2) = (redQ p Y) ^ 2 := by simpa [sq] using redQ_mul p hY hY
+  have hrX2 : redQ p (X ^ 2) = (redQ p X) ^ 2 := by simpa [sq] using redQ_mul p hX hX
+  have hrX3 : redQ p (X ^ 3) = (redQ p X) ^ 3 := by
+    rw [show X ^ 3 = X ^ 2 * X by ring, redQ_mul p hX2 hX, hrX2]; ring
+  have hr206 : redQ p (206 * X ^ 2) = 206 * (redQ p X) ^ 2 := by
+    rw [redQ_mul p (DivBy.of206 p hp) hX2, redQ_of206 p, hrX2]
+  have hr49 : redQ p (49 * X) = 49 * redQ p X := by
+    rw [redQ_mul p (DivBy.of49 p hp) hX, redQ_of49 p]
+  rw [hrY2, redQ_add p (hX3.add hp h206) h49, redQ_add p hX3 h206, hrX3, hr206, hr49] at hcongr
+  exact hcongr
+
+lemma redQ_N {p : ℕ} [Fact p.Prime] {X₁ X₂ : ℚ}
+    (hX₁ : DivBy p 0 X₁) (hX₂ : DivBy p 0 X₂) (hXr : redQ p X₁ = redQ p X₂) :
+    DivBy p 0 (X₁ ^ 2 + X₁ * X₂ + X₂ ^ 2 + 206 * (X₁ + X₂) + 49) ∧
+      redQ p (X₁ ^ 2 + X₁ * X₂ + X₂ ^ 2 + 206 * (X₁ + X₂) + 49) =
+        3 * (redQ p X₁) ^ 2 + 412 * redQ p X₁ + 49 := by
+  have hp : p.Prime := Fact.out
+  have a1 : DivBy p 0 (X₁ ^ 2) := by simpa [sq] using hX₁.mul hp hX₁
+  have a2 : DivBy p 0 (X₁ * X₂) := hX₁.mul hp hX₂
+  have a3 : DivBy p 0 (X₂ ^ 2) := by simpa [sq] using hX₂.mul hp hX₂
+  have a4 : DivBy p 0 (206 * (X₁ + X₂)) := (DivBy.of206 p hp).mul hp (hX₁.add hp hX₂)
+  have a5 : DivBy p 0 (49 : ℚ) := DivBy.of49 p hp
+  refine ⟨(((a1.add hp a2).add hp a3).add hp a4).add hp a5, ?_⟩
+  rw [redQ_add p (((a1.add hp a2).add hp a3).add hp a4) a5,
+    redQ_add p ((a1.add hp a2).add hp a3) a4,
+    redQ_add p (a1.add hp a2) a3, redQ_add p a1 a2,
+    show redQ p (X₁ ^ 2) = (redQ p X₁) ^ 2 by simpa [sq] using redQ_mul p hX₁ hX₁,
+    redQ_mul p hX₁ hX₂,
+    show redQ p (X₂ ^ 2) = (redQ p X₂) ^ 2 by simpa [sq] using redQ_mul p hX₂ hX₂,
+    redQ_mul p (DivBy.of206 p hp) (hX₁.add hp hX₂),
+    redQ_add p hX₁ hX₂, redQ_of206 p, redQ_of49 p, ← hXr]
+  ring
+
 /-- Reduction of a torsion point of `E(ℚ)` modulo `p` (valid for `p = 13, 17`). -/
 noncomputable def redPt (p : ℕ) [Fact p.Prime]
     (hchk : ∀ x y : ZMod p, y ^ 2 = x ^ 3 + 206 * x ^ 2 + 49 * x →
@@ -1490,34 +1606,14 @@ noncomputable def redPt (p : ℕ) [Fact p.Prime]
   | .zero => .zero
   | .some X Y h =>
     if hgood : ¬ p ∣ X.den ∧ ¬ p ∣ Y.den then
-      .some (redQ p X) (redQ p Y) (Ep_nonsingular_of_check hchk <| by
-        have hp : p.Prime := Fact.out
-        have hX0 : DivBy p 0 X := DivBy.of_not_dvd_den hgood.1
-        have hY0 : DivBy p 0 Y := DivBy.of_not_dvd_den hgood.2
-        rw [Ep_eq_iff]
-        have heq := (E_eq_iff X Y).mp h.1
-        have hcongr := congrArg (redQ p) heq
-        have hY2 : redQ p (Y ^ 2) = (redQ p Y) ^ 2 := by
-          simpa [sq] using redQ_mul p hY0 hY0
-        have hX2 : DivBy p 0 (X ^ 2) := by simpa [sq] using hX0.mul hp hX0
-        have hX3 : DivBy p 0 (X ^ 3) := by simpa [pow_succ, pow_zero] using hX2.mul hp hX0
-        have h206 : DivBy p 0 (206 * X ^ 2) := by
-          simpa using (DivBy.intCast p hp 206).mul hp hX2
-        have h49 : DivBy p 0 (49 * X) := by
-          simpa using (DivBy.intCast p hp 49).mul hp hX0
-        rw [hY2, redQ_add p (hX3.add hp h206) h49, redQ_add p hX3 h206] at hcongr
-        have hrX2 : redQ p (X ^ 2) = (redQ p X) ^ 2 := by simpa [sq] using redQ_mul p hX0 hX0
-        have hrX3 : redQ p (X ^ 3) = (redQ p X) ^ 3 := by
-          rw [show X ^ 3 = X ^ 2 * X by ring, redQ_mul p hX2 hX0, hrX2]; ring
-        have hr206 : redQ p (206 * X ^ 2) = 206 * (redQ p X) ^ 2 := by
-          rw [redQ_mul p (DivBy.intCast p hp 206) hX2, hrX2]
-          simpa using congrArg (· * (redQ p X) ^ 2) (redQ_intCast p 206)
-        have hr49 : redQ p (49 * X) = 49 * redQ p X := by
-          rw [redQ_mul p (DivBy.intCast p hp 49) hX0]
-          simpa using congrArg (· * redQ p X) (redQ_intCast p 49)
-        rw [hrX3, hr206, hr49] at hcongr
-        exact hcongr)
+      .some (redQ p X) (redQ p Y) (Ep_nonsingular_of_check hchk <|
+        redQ_curve_eq (DivBy.of_not_dvd_den hgood.1) (DivBy.of_not_dvd_den hgood.2) h.1)
     else .zero
+
+lemma redPt_zero (p : ℕ) [Fact p.Prime]
+    (hchk : ∀ x y : ZMod p, y ^ 2 = x ^ 3 + 206 * x ^ 2 + 49 * x →
+      3 * x ^ 2 + 412 * x + 49 ≠ 0 ∨ 2 * y ≠ 0) :
+    redPt p hchk 0 = 0 := rfl
 
 lemma redPt_eq_zero_iff {p : ℕ} [Fact p.Prime]
     (hchk : ∀ x y : ZMod p, y ^ 2 = x ^ 3 + 206 * x ^ 2 + 49 * x →
@@ -1526,11 +1622,12 @@ lemma redPt_eq_zero_iff {p : ℕ} [Fact p.Prime]
     redPt p hchk P = 0 ↔ P = 0 := by
   have hp : p.Prime := Fact.out
   cases P with
-  | zero => simp [redPt]
+  | zero => exact ⟨fun _ => rfl, fun _ => rfl⟩
   | some X Y h =>
     have hgood : ¬ p ∣ X.den ∧ ¬ p ∣ Y.den :=
       ⟨torsion_not_dvd_den hp htor, torsion_not_dvd_den_Y hp htor⟩
-    simp [redPt, hgood]
+    rw [redPt, dif_pos hgood]
+    exact ⟨fun h0 => by cases h0, fun h0 => by cases h0⟩
 
 lemma torsion_add {P Q : E.toAffine.Point}
     (hP : IsOfFinAddOrder P) (hQ : IsOfFinAddOrder Q) :
@@ -1539,8 +1636,9 @@ lemma torsion_add {P Q : E.toAffine.Point}
   rcases hP with ⟨m, hm, hm0⟩
   rcases hQ with ⟨n, hn, hn0⟩
   refine ⟨m * n, Nat.mul_pos hm hn, ?_⟩
-  rw [nsmul_add, mul_comm m n, mul_nsmul, hm0, smul_zero, zero_add, mul_comm n m, mul_nsmul, hn0,
-    smul_zero]
+  have h1 : (m * n) • P = 0 := by rw [mul_nsmul, hm0, smul_zero]
+  have h2 : (m * n) • Q = 0 := by rw [mul_comm, mul_nsmul, hn0, smul_zero]
+  rw [nsmul_add, h1, h2, zero_add]
 
 lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
     (hchk : ∀ x y : ZMod p, y ^ 2 = x ^ 3 + 206 * x ^ 2 + 49 * x →
@@ -1554,10 +1652,14 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
     have := (Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp h2dvd
     exact hp_odd this
   cases P₁ with
-  | zero => simp [redPt]
+  | zero =>
+    change redPt p hchk (0 + P₂) = 0 + redPt p hchk P₂
+    rw [zero_add, zero_add]
   | some X₁ Y₁ h₁ =>
     cases P₂ with
-    | zero => simp [redPt]
+    | zero =>
+      change redPt p hchk (.some X₁ Y₁ h₁ + 0) = redPt p hchk (.some X₁ Y₁ h₁) + 0
+      rw [add_zero, add_zero]
     | some X₂ Y₂ h₂ =>
       have hg₁ : ¬ p ∣ X₁.den ∧ ¬ p ∣ Y₁.den :=
         ⟨torsion_not_dvd_den hp htor₁, torsion_not_dvd_den_Y hp htor₁⟩
@@ -1572,8 +1674,8 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
       by_cases hxy : X₁ = X₂ ∧ Y₁ = E.toAffine.negY X₂ Y₂
       · have hYeq : Y₁ = -Y₂ := by
           simpa [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E] using hxy.2
-        rw [WeierstrassCurve.Affine.Point.add_of_Y_eq hxy.1 hxy.2]
-        simp only [redPt, hg₁, hg₂, dite_true]
+        rw [WeierstrassCurve.Affine.Point.add_of_Y_eq hxy.1 hxy.2, redPt_zero]
+        rw [redPt, dif_pos hg₁, redPt, dif_pos hg₂]
         symm
         apply WeierstrassCurve.Affine.Point.add_of_Y_eq
         · rw [hxy.1]
@@ -1583,9 +1685,9 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
       · have htor₃ : IsOfFinAddOrder (Point.some X₁ Y₁ h₁ + Point.some X₂ Y₂ h₂) :=
           torsion_add htor₁ htor₂
         rw [WeierstrassCurve.Affine.Point.add_some hxy] at htor₃ ⊢
-        set ℓ := E.toAffine.slope X₁ X₂ Y₁ Y₂
-        set X₃ := E.toAffine.addX X₁ X₂ ℓ
-        set Y₃ := E.toAffine.addY X₁ X₂ Y₁ ℓ
+        let ℓ := E.toAffine.slope X₁ X₂ Y₁ Y₂
+        let X₃ := E.toAffine.addX X₁ X₂ ℓ
+        let Y₃ := E.toAffine.addY X₁ X₂ Y₁ ℓ
         have hg₃ : ¬ p ∣ X₃.den ∧ ¬ p ∣ Y₃.den :=
           ⟨torsion_not_dvd_den hp htor₃, torsion_not_dvd_den_Y hp htor₃⟩
         have hX₃_def : X₃ = ℓ ^ 2 - 206 - X₁ - X₂ := by
@@ -1595,15 +1697,15 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
             WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E]; ring
         have hℓ_no_pole : ¬ (ℓ ≠ 0 ∧ DivBy p 1 ℓ⁻¹) := by
           rintro ⟨hℓ0, hℓinv⟩
-          set B := 206 + X₁ + X₂
-          have hB0 : DivBy p 0 B := ((DivBy.intCast p hp 206).add hp hX₁).add hp hX₂
+          let B := 206 + X₁ + X₂
+          have hB0 : DivBy p 0 B := ((DivBy.of206 p hp).add hp hX₁).add hp hX₂
           have hpert : DivBy p 1 (-(B * (ℓ⁻¹ * ℓ⁻¹))) := by
             have h2 : DivBy p 2 (B * (ℓ⁻¹ * ℓ⁻¹)) := by
               simpa [show 0 + (1 + 1) = 2 by omega] using hB0.mul hp (hℓinv.mul hp hℓinv)
             exact (h2.mono (by omega)).neg
           have ⟨h1ne, h1inv⟩ := hpert.one_add_inv hp
           have hX3fac : X₃ = ℓ ^ 2 * (1 + -(B * (ℓ⁻¹ * ℓ⁻¹))) := by
-            rw [hX₃_def]; dsimp [B]; field_simp [hℓ0]; ring
+            rw [hX₃_def]; dsimp only [B]; field_simp [hℓ0]; ring
           have hX3ne : X₃ ≠ 0 := by
             rw [hX3fac]; exact mul_ne_zero (pow_ne_zero 2 hℓ0) h1ne
           have hX3inv : DivBy p 1 X₃⁻¹ := by
@@ -1618,48 +1720,14 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
           rintro ⟨hXr, hYr⟩
           have hYr' : redQ p Y₁ = -redQ p Y₂ := by
             simpa [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, Ep] using hYr
-          set N : ℚ := X₁ ^ 2 + X₁ * X₂ + X₂ ^ 2 + 206 * (X₁ + X₂) + 49
-          have hN0 : DivBy p 0 N := by
-            have a1 := hX₁.mul hp hX₁
-            have a2 := hX₁.mul hp hX₂
-            have a3 := hX₂.mul hp hX₂
-            have a4 := (DivBy.intCast p hp 206).mul hp (hX₁.add hp hX₂)
-            have a5 := DivBy.intCast p hp 49
-            simpa [N, sq] using (((a1.add hp a2).add hp a3).add hp a4).add hp a5
-          have hNred : redQ p N = 3 * (redQ p X₁) ^ 2 + 412 * redQ p X₁ + 49 := by
-            have a1 : DivBy p 0 (X₁ ^ 2) := by simpa [sq] using hX₁.mul hp hX₁
-            have a2 : DivBy p 0 (X₁ * X₂) := hX₁.mul hp hX₂
-            have a3 : DivBy p 0 (X₂ ^ 2) := by simpa [sq] using hX₂.mul hp hX₂
-            have a4 : DivBy p 0 (206 * (X₁ + X₂)) :=
-              (DivBy.intCast p hp 206).mul hp (hX₁.add hp hX₂)
-            have a5 : DivBy p 0 (49 : ℚ) := DivBy.intCast p hp 49
-            dsimp only [N]
-            rw [redQ_add p (((a1.add hp a2).add hp a3).add hp a4) a5,
-              redQ_add p ((a1.add hp a2).add hp a3) a4,
-              redQ_add p (a1.add hp a2) a3, redQ_add p a1 a2,
-              show redQ p (X₁ ^ 2) = (redQ p X₁) ^ 2 by simpa [sq] using redQ_mul p hX₁ hX₁,
-              redQ_mul p hX₁ hX₂,
-              show redQ p (X₂ ^ 2) = (redQ p X₂) ^ 2 by simpa [sq] using redQ_mul p hX₂ hX₂,
-              redQ_mul p (DivBy.intCast p hp 206) (hX₁.add hp hX₂),
-              redQ_add p hX₁ hX₂, redQ_intCast p 206, redQ_intCast p 49, ← hXr]
-            ring
+          let N : ℚ := X₁ ^ 2 + X₁ * X₂ + X₂ ^ 2 + 206 * (X₁ + X₂) + 49
+          obtain ⟨hN0, hNred⟩ := redQ_N hX₁ hX₂ hXr
           have hYsum_div : DivBy p 1 (Y₁ + Y₂) := by
             rw [← redQ_eq_zero_iff (hY₁.add hp hY₂), redQ_add p hY₁ hY₂, hYr']; ring
           have hXdiff_div : DivBy p 1 (X₁ - X₂) := by
             rw [← redQ_eq_zero_iff (hX₁.sub hp hX₂), redQ_sub p hX₁ hX₂, hXr, sub_self]
-          have hEqR : (redQ p Y₁) ^ 2 = (redQ p X₁) ^ 3 + 206 * (redQ p X₁) ^ 2 + 49 * redQ p X₁ := by
-            have hX2 := hX₁.mul hp hX₁
-            have hX3 := hX2.mul hp hX₁
-            have h206 := (DivBy.intCast p hp 206).mul hp hX2
-            have h49 := (DivBy.intCast p hp 49).mul hp hX₁
-            have hc := congrArg (redQ p) heq₁
-            rw [show redQ p (Y₁ ^ 2) = (redQ p Y₁) ^ 2 by simpa [sq] using redQ_mul p hY₁ hY₁,
-              show X₁ ^ 3 + 206 * X₁ ^ 2 + 49 * X₁ = (X₁ * X₁ * X₁ + 206 * (X₁ * X₁)) + 49 * X₁ by ring,
-              redQ_add p (hX3.add hp h206) h49, redQ_add p hX3 h206,
-              redQ_mul p hX2 hX₁, redQ_mul p hX₁ hX₁,
-              redQ_mul p (DivBy.intCast p hp 206) hX2, redQ_mul p hX₁ hX₁,
-              redQ_mul p (DivBy.intCast p hp 49) hX₁, redQ_intCast p 206, redQ_intCast p 49] at hc
-            linear_combination hc
+          have hEqR : (redQ p Y₁) ^ 2 = (redQ p X₁) ^ 3 + 206 * (redQ p X₁) ^ 2 + 49 * redQ p X₁ :=
+            (Ep_eq_iff p _ _).mp (redQ_curve_eq hX₁ hY₁ h₁.1)
           by_cases hY0r : redQ p Y₁ = 0
           · have hNne : redQ p N ≠ 0 := by
               rw [hNred]
@@ -1670,7 +1738,7 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
             have hYs_ne : Y₁ + Y₂ ≠ 0 := by
               intro h0
               have hYsq : Y₁ ^ 2 = Y₂ ^ 2 := by linear_combination (Y₁ - Y₂) * h0
-              have hfac : (X₁ - X₂) * N = 0 := by dsimp [N]; linear_combination heq₂ - heq₁ + hYsq
+              have hfac : (X₁ - X₂) * N = 0 := by dsimp only [N]; linear_combination heq₂ - heq₁ + hYsq
               have hXeq : X₁ = X₂ := sub_eq_zero.mp ((mul_eq_zero.mp hfac).resolve_right hNneQ)
               apply hxy
               refine ⟨hXeq, ?_⟩
@@ -1682,13 +1750,12 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
                 rw [show ℓ = E.toAffine.slope X₁ X₂ Y₁ Y₂ from rfl,
                   WeierstrassCurve.Affine.slope_of_Y_ne hx hy]
                 simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E, N, hx, hYeq]
-                have hden : Y₂ - (-Y₂ - 0 * X₂ - 0) = Y₂ + Y₂ := by ring
-                rw [hden]; ring
+                congr 1 <;> ring
               · rw [show ℓ = E.toAffine.slope X₁ X₂ Y₁ Y₂ from rfl,
                   WeierstrassCurve.Affine.slope_of_X_ne hx]
                 have hxsub : X₁ - X₂ ≠ 0 := sub_ne_zero.mpr hx
                 field_simp [hxsub, hYs_ne]
-                dsimp [N]; linear_combination heq₁ - heq₂
+                dsimp only [N]; linear_combination heq₁ - heq₂
             apply hℓ_no_pole
             refine ⟨by rw [hℓ_form]; exact div_ne_zero hNneQ hYs_ne, ?_⟩
             rw [hℓ_form, inv_div, div_eq_mul_inv]
@@ -1715,7 +1782,7 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
             refine ⟨by rw [hℓ_form]; exact div_ne_zero hYsub_ne (sub_ne_zero.mpr hxne), ?_⟩
             rw [hℓ_form, inv_div, div_eq_mul_inv]
             simpa using hXdiff_div.mul hp hYsub_inv
-        simp only [redPt, hg₁, hg₂, hg₃, dite_true]
+        rw [redPt, dif_pos hg₃, redPt, dif_pos hg₁, redPt, dif_pos hg₂]
         rw [WeierstrassCurve.Affine.Point.add_some hno_cancel]
         simp only [WeierstrassCurve.Affine.Point.some.injEq]
         have hℓ_good : DivBy p 0 ℓ ∧
@@ -1730,14 +1797,8 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
               simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, Ep]
               linear_combination h0
             obtain ⟨hYs_ne, hYs_inv, hYs_red⟩ := (hY₁.add hp hY₂).inv_of_redQ_ne_zero hYsum_ne
-            set N : ℚ := X₁ ^ 2 + X₁ * X₂ + X₂ ^ 2 + 206 * (X₁ + X₂) + 49
-            have hN0 : DivBy p 0 N := by
-              have a1 := hX₁.mul hp hX₁
-              have a2 := hX₁.mul hp hX₂
-              have a3 := hX₂.mul hp hX₂
-              have a4 := (DivBy.intCast p hp 206).mul hp (hX₁.add hp hX₂)
-              have a5 := DivBy.intCast p hp 49
-              simpa [N, sq] using (((a1.add hp a2).add hp a3).add hp a4).add hp a5
+            let N : ℚ := X₁ ^ 2 + X₁ * X₂ + X₂ ^ 2 + 206 * (X₁ + X₂) + 49
+            obtain ⟨hN0, hNred⟩ := redQ_N hX₁ hX₂ hXr
             have hℓ_form : ℓ = N * (Y₁ + Y₂)⁻¹ := by
               rw [← div_eq_mul_inv]
               by_cases hx : X₁ = X₂
@@ -1746,68 +1807,24 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
                 rw [show ℓ = E.toAffine.slope X₁ X₂ Y₁ Y₂ from rfl,
                   WeierstrassCurve.Affine.slope_of_Y_ne hx hy]
                 simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E, N, hx, hYeq]
-                have hden : Y₂ - (-Y₂ - 0 * X₂ - 0) = Y₂ + Y₂ := by ring
-                rw [hden]; ring
+                congr 1 <;> ring
               · rw [show ℓ = E.toAffine.slope X₁ X₂ Y₁ Y₂ from rfl,
                   WeierstrassCurve.Affine.slope_of_X_ne hx]
                 have hxsub : X₁ - X₂ ≠ 0 := sub_ne_zero.mpr hx
                 field_simp [hxsub, hYs_ne]
-                dsimp [N]; linear_combination heq₁ - heq₂
+                dsimp only [N]; linear_combination heq₁ - heq₂
             have hℓ0 : DivBy p 0 ℓ := by rw [hℓ_form]; exact hN0.mul hp hYs_inv
             refine ⟨hℓ0, ?_⟩
             rw [WeierstrassCurve.Affine.slope_of_Y_ne hXr hYr]
-            have hYeq_r : redQ p Y₁ = redQ p Y₂ := by
-              have he1 : (Ep p).toAffine.Equation (redQ p X₁) (redQ p Y₁) := by
-                have hX2 := hX₁.mul hp hX₁; have hX3 := hX2.mul hp hX₁
-                have h206 := (DivBy.intCast p hp 206).mul hp hX2
-                have h49 := (DivBy.intCast p hp 49).mul hp hX₁
-                rw [Ep_eq_iff]
-                have hc := congrArg (redQ p) heq₁
-                rw [show redQ p (Y₁ ^ 2) = (redQ p Y₁) ^ 2 by simpa [sq] using redQ_mul p hY₁ hY₁,
-                  show X₁ ^ 3 + 206 * X₁ ^ 2 + 49 * X₁ =
-                    (X₁ * X₁ * X₁ + 206 * (X₁ * X₁)) + 49 * X₁ by ring,
-                  redQ_add p (hX3.add hp h206) h49, redQ_add p hX3 h206,
-                  redQ_mul p hX2 hX₁, redQ_mul p hX₁ hX₁,
-                  redQ_mul p (DivBy.intCast p hp 206) hX2, redQ_mul p hX₁ hX₁,
-                  redQ_mul p (DivBy.intCast p hp 49) hX₁, redQ_intCast p 206, redQ_intCast p 49] at hc
-                linear_combination hc
-              have he2 : (Ep p).toAffine.Equation (redQ p X₂) (redQ p Y₂) := by
-                have hX2 := hX₂.mul hp hX₂; have hX3 := hX2.mul hp hX₂
-                have h206 := (DivBy.intCast p hp 206).mul hp hX2
-                have h49 := (DivBy.intCast p hp 49).mul hp hX₂
-                rw [Ep_eq_iff]
-                have hc := congrArg (redQ p) heq₂
-                rw [show redQ p (Y₂ ^ 2) = (redQ p Y₂) ^ 2 by simpa [sq] using redQ_mul p hY₂ hY₂,
-                  show X₂ ^ 3 + 206 * X₂ ^ 2 + 49 * X₂ =
-                    (X₂ * X₂ * X₂ + 206 * (X₂ * X₂)) + 49 * X₂ by ring,
-                  redQ_add p (hX3.add hp h206) h49, redQ_add p hX3 h206,
-                  redQ_mul p hX2 hX₂, redQ_mul p hX₂ hX₂,
-                  redQ_mul p (DivBy.intCast p hp 206) hX₂, redQ_mul p hX₂ hX₂,
-                  redQ_mul p (DivBy.intCast p hp 49) hX₂, redQ_intCast p 206, redQ_intCast p 49] at hc
-                linear_combination hc
-              exact WeierstrassCurve.Affine.Y_eq_of_Y_ne he1 he2 hXr hYr
-            rw [hℓ_form, redQ_mul p hN0 hYs_inv, hYs_red, redQ_add p hY₁ hY₂]
-            have hNred : redQ p N = 3 * (redQ p X₁) ^ 2 + 412 * redQ p X₁ + 49 := by
-              have a1 : DivBy p 0 (X₁ ^ 2) := by simpa [sq] using hX₁.mul hp hX₁
-              have a2 : DivBy p 0 (X₁ * X₂) := hX₁.mul hp hX₂
-              have a3 : DivBy p 0 (X₂ ^ 2) := by simpa [sq] using hX₂.mul hp hX₂
-              have a4 : DivBy p 0 (206 * (X₁ + X₂)) :=
-                (DivBy.intCast p hp 206).mul hp (hX₁.add hp hX₂)
-              have a5 : DivBy p 0 (49 : ℚ) := DivBy.intCast p hp 49
-              dsimp only [N]
-              rw [redQ_add p (((a1.add hp a2).add hp a3).add hp a4) a5,
-                redQ_add p ((a1.add hp a2).add hp a3) a4,
-                redQ_add p (a1.add hp a2) a3, redQ_add p a1 a2,
-                show redQ p (X₁ ^ 2) = (redQ p X₁) ^ 2 by simpa [sq] using redQ_mul p hX₁ hX₁,
-                redQ_mul p hX₁ hX₂,
-                show redQ p (X₂ ^ 2) = (redQ p X₂) ^ 2 by simpa [sq] using redQ_mul p hX₂ hX₂,
-                redQ_mul p (DivBy.intCast p hp 206) (hX₁.add hp hX₂),
-                redQ_add p hX₁ hX₂, redQ_intCast p 206, redQ_intCast p 49, ← hXr]
-              ring
-            rw [hNred, ← hYeq_r]
+            have hYeq_r : redQ p Y₁ = redQ p Y₂ :=
+              WeierstrassCurve.Affine.Y_eq_of_Y_ne
+                (redQ_curve_eq hX₁ hY₁ h₁.1) (redQ_curve_eq hX₂ hY₂ h₂.1) hXr hYr
+            rw [hℓ_form, redQ_mul p hN0 hYs_inv, hYs_red, redQ_add p hY₁ hY₂, hNred, ← hYeq_r]
             simp only [WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, Ep]
             rw [div_eq_mul_inv]
-            congr 1 <;> ring
+            congr 1
+            · ring
+            · congr 1; ring
           · have hxne : X₁ ≠ X₂ := fun h => hXr (by rw [h])
             have hXsub_r : redQ p (X₁ - X₂) ≠ 0 := by
               rw [redQ_sub p hX₁ hX₂]; exact sub_ne_zero.mpr hXr
@@ -1822,11 +1839,11 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
         have hX3red : redQ p X₃ = (Ep p).toAffine.addX (redQ p X₁) (redQ p X₂) (redQ p ℓ) := by
           have hℓ2 : DivBy p 0 (ℓ ^ 2) := by simpa [sq] using hℓ0.mul hp hℓ0
           rw [hX₃_def,
-            redQ_sub p ((hℓ2.sub hp (DivBy.intCast p hp 206)).sub hp hX₁) hX₂,
-            redQ_sub p (hℓ2.sub hp (DivBy.intCast p hp 206)) hX₁,
-            redQ_sub p hℓ2 (DivBy.intCast p hp 206),
+            redQ_sub p ((hℓ2.sub hp (DivBy.of206 p hp)).sub hp hX₁) hX₂,
+            redQ_sub p (hℓ2.sub hp (DivBy.of206 p hp)) hX₁,
+            redQ_sub p hℓ2 (DivBy.of206 p hp),
             show redQ p (ℓ ^ 2) = (redQ p ℓ) ^ 2 by simpa [sq] using redQ_mul p hℓ0 hℓ0,
-            redQ_intCast p 206]
+            redQ_of206 p]
           simp only [WeierstrassCurve.Affine.addX, WeierstrassCurve.toAffine, Ep]
           ring
         have hX30 : DivBy p 0 X₃ := DivBy.of_not_dvd_den hg₃.1
@@ -1847,15 +1864,15 @@ lemma redPt_nsmul {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
     IsOfFinAddOrder (n • P) ∧ redPt p hchk (n • P) = n • redPt p hchk P := by
   induction n with
   | zero =>
-    refine ⟨isOfFinAddOrder_iff_nsmul_eq_zero.mpr ⟨1, one_pos, by simp⟩, by simp [redPt]⟩
+    refine ⟨isOfFinAddOrder_iff_nsmul_eq_zero.mpr ⟨1, one_pos, by simp⟩, by simp [redPt_zero]⟩
   | succ n ih =>
     rw [succ_nsmul, succ_nsmul]
     exact ⟨torsion_add ih.1 htor, by rw [redPt_add hp_odd hchk ih.1 htor, ih.2]⟩
 
 lemma E_torsion_four_nsmul {P : E.toAffine.Point} (htor : IsOfFinAddOrder P) :
     4 • P = 0 := by
-  haveI : Fact (Nat.Prime 13) := ⟨by decide⟩
-  haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
+  have : Fact (Nat.Prime 13) := ⟨by decide⟩
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
   have h16 : 16 • P = 0 := by
     have ⟨ht16, hr16⟩ := redPt_nsmul (p := 13) (by decide) Ep_13_nonsingular htor 16
     rw [← redPt_eq_zero_iff Ep_13_nonsingular ht16, hr16]
@@ -1867,26 +1884,6 @@ lemma E_torsion_four_nsmul {P : E.toAffine.Point} (htor : IsOfFinAddOrder P) :
   have hsum : 4 • P + 12 • P = 16 • P := by rw [← add_nsmul]
   rw [h12, h16, add_zero] at hsum
   exact hsum
-
-lemma rat_sq_ne_nat {q : ℚ} {n k : ℕ} (hlo : k ^ 2 < n) (hhi : n < (k + 1) ^ 2) :
-    q ^ 2 ≠ (n : ℚ) := by
-  intro hsq
-  have hd : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
-  have hZ : (q.num : ℤ) ^ 2 = (n : ℤ) * (q.den : ℤ) ^ 2 := by
-    rw [← Rat.num_div_den q] at hsq
-    have : (q.num : ℚ) ^ 2 = (n : ℚ) * (q.den : ℚ) ^ 2 := by
-      field_simp [hd] at hsq; linarith
-    exact_mod_cast this
-  have hnat : q.num.natAbs ^ 2 = n * q.den ^ 2 := by
-    have : ((q.num.natAbs ^ 2 : ℕ) : ℤ) = ((n * q.den ^ 2 : ℕ) : ℤ) := by
-      push_cast; rw [Int.natAbs_sq]; exact hZ
-    exact Int.ofNat.inj this
-  have hdpos : 0 < q.den ^ 2 := pow_pos q.den_pos 2
-  have h1 : k ^ 2 * q.den ^ 2 < q.num.natAbs ^ 2 := by rw [hnat]; nlinarith
-  have h2 : q.num.natAbs ^ 2 < (k + 1) ^ 2 * q.den ^ 2 := by rw [hnat]; nlinarith
-  have h3 : k * q.den < q.num.natAbs := by nlinarith
-  have h4 : q.num.natAbs < (k + 1) * q.den := by nlinarith
-  nlinarith
 
 lemma E_two_torsion {P : E.toAffine.Point} (h2 : 2 • P = 0) : P = 0 ∨ P = P₀ := by
   cases P with
@@ -1911,7 +1908,8 @@ lemma E_no_four_torsion (P : E.toAffine.Point) : 2 • P ≠ P₀ := by
   intro h2
   cases P with
   | zero =>
-    simp only [smul_zero] at h2
+    change 2 • (0 : E.toAffine.Point) = P₀ at h2
+    rw [smul_zero] at h2
     dsimp [P₀] at h2
     cases h2
   | some X Y h =>
@@ -1942,7 +1940,7 @@ lemma E_no_four_torsion (P : E.toAffine.Point) : 2 • P ≠ P₀ := by
       field_simp [h2Y] at hX2
       linarith
     have hX49 : (X ^ 2 - 49) ^ 2 = 0 := by
-      linear_combination hX2' - 4 * (2 * X + 206) * heq
+      linear_combination hX2' + 4 * (2 * X + 206) * heq
     have hXsq : X ^ 2 = 49 := by
       have := sq_eq_zero_iff.mp hX49
       linarith
@@ -1950,9 +1948,9 @@ lemma E_no_four_torsion (P : E.toAffine.Point) : 2 • P ≠ P₀ := by
       have : (X - 7) * (X + 7) = 0 := by linarith
       rcases mul_eq_zero.mp this with h1 | h1 <;> [left; right] <;> linarith
     rcases hXpm with rfl | rfl
-    · have : Y ^ 2 = (10780 : ℕ) := by norm_num at heq ⊢; linarith
+    · have : Y ^ 2 = ((10780 : ℕ) : ℚ) := by norm_num at heq ⊢; linarith
       exact rat_sq_ne_nat (k := 103) (by decide) (by decide) this
-    · have : Y ^ 2 = (9408 : ℕ) := by norm_num at heq ⊢; linarith
+    · have : Y ^ 2 = ((9408 : ℕ) : ℚ) := by norm_num at heq ⊢; linarith
       exact rat_sq_ne_nat (k := 96) (by decide) (by decide) this
 
 lemma E_torsion_classify {P : E.toAffine.Point} (htor : IsOfFinAddOrder P) :
@@ -1965,9 +1963,10 @@ lemma E_torsion_classify {P : E.toAffine.Point} (htor : IsOfFinAddOrder P) :
 
 lemma torsion_classify {P : WQ.toAffine.Point} (hP : P ∈ torsionPoints W) :
     P = 0 ∨ P = tPt := by
+  have hP' : IsOfFinAddOrder P := hP
   have htorE : IsOfFinAddOrder (toE P) := by
-    rw [isOfFinAddOrder_iff_nsmul_eq_zero] at hP ⊢
-    rcases hP with ⟨n, hn, h0⟩
+    rw [isOfFinAddOrder_iff_nsmul_eq_zero] at hP' ⊢
+    rcases hP' with ⟨n, hn, h0⟩
     exact ⟨n, hn, by rw [← map_nsmul, h0, map_zero]⟩
   rcases E_torsion_classify htorE with h0 | hP0
   · left; exact toE.injective (by rw [h0, map_zero])
