@@ -1239,8 +1239,10 @@ lemma kern_add {p r : ℕ} (hp : p.Prime) (hr : 1 ≤ r) {P₁ P₂ : E.toAffine
     have hX₃_def : X₃ = ℓ ^ 2 - 206 - X₁ - X₂ := by
       simp only [X₃, WeierstrassCurve.Affine.addX, WeierstrassCurve.toAffine, E]; ring
     have hY₃_def : Y₃ = -ℓ * (X₃ - X₁) - Y₁ := by
-      simp only [Y₃, WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.negAddY,
-        WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E]; ring
+      dsimp only [Y₃, X₃]
+      simp only [WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.negAddY,
+        WeierstrassCurve.Affine.negY, WeierstrassCurve.Affine.addX, WeierstrassCurve.toAffine, E]
+      ring
     have h1lX₃ : 1 - lam * X₃ = nu * Y₃ := by
       rw [hY₃_def, hc₁, hℓ_eq]; dsimp only [c]; field_simp [hnu_ne]; ring
     -- Elementary symmetric identities for (X₁, X₂, X₃)
@@ -1517,10 +1519,17 @@ lemma Ep_nonsingular_of_check {p : ℕ}
   · left; intro h0; apply h1; first | linear_combination h0 | linear_combination -h0
   · right; intro h0; apply h2; first | linear_combination h0 | linear_combination -h0
 
+def ptsPred (p : ℕ) : Option (ZMod p × ZMod p) → Prop
+  | none => True
+  | some (x, y) => y ^ 2 = x ^ 3 + 206 * x ^ 2 + 49 * x
+
+instance (p : ℕ) : DecidablePred (ptsPred p) := fun o =>
+  match o with
+  | none => isTrue trivial
+  | some (x, y) => inferInstanceAs (Decidable (y ^ 2 = x ^ 3 + 206 * x ^ 2 + 49 * x))
+
 def ptsFinset (p : ℕ) [NeZero p] : Finset (Option (ZMod p × ZMod p)) :=
-  Finset.univ.filter fun o => match o with
-    | none => true
-    | some (x, y) => decide (y ^ 2 = x ^ 3 + 206 * x ^ 2 + 49 * x)
+  Finset.univ.filter (ptsPred p)
 
 lemma ptsFinset_13_card : (ptsFinset 13).card = 16 := by decide
 lemma ptsFinset_17_card : (ptsFinset 17).card = 12 := by decide
@@ -1530,13 +1539,13 @@ noncomputable def epEquivFinset (p : ℕ) [NeZero p]
       3 * x ^ 2 + 412 * x + 49 ≠ 0 ∨ 2 * y ≠ 0) :
     (Ep p).toAffine.Point ≃ {o : Option (ZMod p × ZMod p) // o ∈ ptsFinset p} where
   toFun P := match P with
-    | .zero => ⟨none, by simp [ptsFinset]⟩
-    | .some x y h => ⟨some (x, y), by simp [ptsFinset, (Ep_eq_iff p x y).mp h.1]⟩
+    | .zero => ⟨none, by simp [ptsFinset, ptsPred]⟩
+    | .some x y h => ⟨some (x, y), by simp [ptsFinset, ptsPred, (Ep_eq_iff p x y).mp h.1]⟩
   invFun o := match o with
     | ⟨none, _⟩ => .zero
     | ⟨some (x, y), ho⟩ => .some x y (Ep_nonsingular_of_check hchk <| by
         rw [Ep_eq_iff]
-        simpa [ptsFinset] using ho)
+        simpa [ptsFinset, ptsPred] using ho)
   left_inv P := by cases P <;> rfl
   right_inv o := by
     rcases o with ⟨_ | ⟨x, y⟩, ho⟩ <;> rfl
@@ -1546,11 +1555,11 @@ lemma Ep_card_nsmul_eq_zero (p card : ℕ) [Fact p.Prime]
       3 * x ^ 2 + 412 * x + 49 ≠ 0 ∨ 2 * y ≠ 0)
     (hcard : (ptsFinset p).card = card) (Q : (Ep p).toAffine.Point) :
     card • Q = 0 := by
-  letI : Fintype (Ep p).toAffine.Point := Fintype.ofEquiv _ (epEquivFinset p hchk).symm
+  let _ : Fintype (Ep p).toAffine.Point := Fintype.ofEquiv _ (epEquivFinset p hchk).symm
   have hc : Fintype.card (Ep p).toAffine.Point = card := by
     rw [Fintype.card_congr (epEquivFinset p hchk), Fintype.card_coe, hcard]
   rw [← hc]
-  exact card_nsmul_eq_zero Q
+  exact card_nsmul_eq_zero
 
 lemma redQ_curve_eq {p : ℕ} [Fact p.Prime] {X Y : ℚ}
     (hX : DivBy p 0 X) (hY : DivBy p 0 Y) (heq : E.toAffine.Equation X Y) :
@@ -1627,7 +1636,7 @@ lemma redPt_eq_zero_iff {p : ℕ} [Fact p.Prime]
     have hgood : ¬ p ∣ X.den ∧ ¬ p ∣ Y.den :=
       ⟨torsion_not_dvd_den hp htor, torsion_not_dvd_den_Y hp htor⟩
     rw [redPt, dif_pos hgood]
-    exact ⟨fun h0 => by cases h0, fun h0 => by cases h0⟩
+    constructor <;> intro h0 <;> cases h0
 
 lemma torsion_add {P Q : E.toAffine.Point}
     (hP : IsOfFinAddOrder P) (hQ : IsOfFinAddOrder Q) :
@@ -1693,8 +1702,10 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
         have hX₃_def : X₃ = ℓ ^ 2 - 206 - X₁ - X₂ := by
           simp only [X₃, WeierstrassCurve.Affine.addX, WeierstrassCurve.toAffine, E]; ring
         have hY₃_def : Y₃ = -ℓ * (X₃ - X₁) - Y₁ := by
-          simp only [Y₃, WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.negAddY,
-            WeierstrassCurve.Affine.negY, WeierstrassCurve.toAffine, E]; ring
+          dsimp only [Y₃, X₃]
+          simp only [WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.negAddY,
+            WeierstrassCurve.Affine.negY, WeierstrassCurve.Affine.addX, WeierstrassCurve.toAffine, E]
+          ring
         have hℓ_no_pole : ¬ (ℓ ≠ 0 ∧ DivBy p 1 ℓ⁻¹) := by
           rintro ⟨hℓ0, hℓinv⟩
           let B := 206 + X₁ + X₂
@@ -1710,7 +1721,7 @@ lemma redPt_add {p : ℕ} [Fact p.Prime] (hp_odd : p ≠ 2)
             rw [hX3fac]; exact mul_ne_zero (pow_ne_zero 2 hℓ0) h1ne
           have hX3inv : DivBy p 1 X₃⁻¹ := by
             have heqinv : X₃⁻¹ = (ℓ⁻¹ * ℓ⁻¹) * (1 + -(B * (ℓ⁻¹ * ℓ⁻¹)))⁻¹ := by
-              rw [hX3fac, mul_inv, inv_pow, sq]
+              rw [hX3fac, mul_inv, ← inv_pow, sq]
             rw [heqinv]
             have h2 := (hℓinv.mul hp hℓinv).mul hp h1inv
             exact h2.mono (by omega)
@@ -1909,7 +1920,7 @@ lemma E_no_four_torsion (P : E.toAffine.Point) : 2 • P ≠ P₀ := by
   cases P with
   | zero =>
     change 2 • (0 : E.toAffine.Point) = P₀ at h2
-    rw [smul_zero] at h2
+    rw [two_nsmul, add_zero] at h2
     dsimp [P₀] at h2
     cases h2
   | some X Y h =>
